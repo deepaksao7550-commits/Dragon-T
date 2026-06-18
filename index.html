@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>VIP High Stakes - Dragon vs Tiger Rules</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Poppins:wght=700;900&display=swap');
+        body { font-family: 'Poppins', sans-serif; background: #020617; touch-action: manipulation; }
+        .casino-font { font-family: 'Fredoka One', cursive; }
+        .glass-box { background: rgba(15, 23, 42, 0.9); backdrop-filter: blur(8px); border: 1px solid rgba(255, 255, 255, 0.06); }
+        
+        html, body { height: 100vh; overflow: hidden; margin: 0; padding: 0; width: 100vw; }
+        
+        .poster-fit { background-size: cover; background-position: center; background-repeat: no-repeat; width: 100%; height: 100%; position: absolute; inset: 0; z-index: 0; opacity: 0.22; }
+        .dragon-poster { background-image: url('https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?q=80&w=300&auto=format&fit=crop'); filter: hue-rotate(40deg) saturate(2); }
+        .tiger-poster { background-image: url('https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?q=80&w=300&auto=format&fit=crop'); filter: hue-rotate(190deg) saturate(2); }
+        
+        .bet-container-grid { display: grid; grid-template-columns: 1.45fr 0.6fr 1.45fr; gap: 4px; padding: 0 2px; }
+        .bet-zone-box, .tie-zone-box { position: relative; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; overflow: hidden !important; height: 215px; }
+        
+        .dragon-card-bg { background: linear-gradient(135deg, rgba(29, 78, 216, 0.7) 0%, rgba(2, 6, 23, 0.98) 100%); border: 3px solid #2563eb; }
+        .tiger-card-bg { background: linear-gradient(135deg, rgba(194, 65, 12, 0.7) 0%, rgba(2, 6, 23, 0.98) 100%); border: 3px solid #ea580c; }
+        .tie-card-bg { background: linear-gradient(135deg, rgba(22, 163, 74, 0.4) 0%, rgba(2, 6, 23, 0.98) 100%); border: 1.5px dashed #16a34a; }
+
+        .giant-chip { font-weight: 900; font-family: 'Fredoka One'; border: 2.5px dashed rgba(255,255,255,0.85); box-shadow: 0 5px 8px rgba(0,0,0,0.7); text-shadow: 1.5px 1.5px 0px #000; transition: transform 0.15s ease; }
+        .chip-active-neon-light { transform: scale(1.15) translateY(-3px); border: 3px solid #fbbf24 !important; box-shadow: 0 0 18px #fbbf24, inset 0 0 8px #fbbf24 !important; }
+
+        .visual-dropped-chip {
+            position: fixed; width: 25px; height: 25px; border-radius: 50%; border: 1.5px dashed #ffffff; font-size: 9px; font-weight: 900;
+            display: flex; align-items: center; justify-content: center; color: white; box-shadow: 0 4px 6px rgba(0,0,0,0.8); z-index: 50;
+            transition: all 0.38s cubic-bezier(0.25, 1, 0.5, 1); pointer-events: none; text-shadow: 1px 1px 0px #000; will-change: transform, left, top;
+        }
+
+        .card-wrapper { perspective: 1000px; }
+        .card-inner { position: relative; width: 100%; height: 100%; transition: transform 0.4s cubic-bezier(0.25, 1, 0.5, 1); transform-style: preserve-3d; }
+        .card-flipped { transform: rotateY(180deg); }
+        .card-side { position: absolute; width: 100%; height: 100%; backface-visibility: hidden; border-radius: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); }
+        
+        .card-back-dragon { background: radial-gradient(#2563eb, #020617); border: 2px solid #3b82f6; display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 2; }
+        .card-back-tiger { background: radial-gradient(#ea580c, #020617); border: 2px solid #f97316; display: flex; align-items: center; justify-content: center; font-size: 24px; z-index: 2; }
+        
+        .card-front { background: #ffffff !important; color: #000000 !important; transform: rotateY(180deg); display: flex; flex-direction: column; justify-content: space-between; padding: 6px; z-index: 1; }
+        .card-winner-glow { transform: scale(1.03); box-shadow: 0 0 35px #fbbf24; z-index: 40; border-color: #fbbf24 !important; }
+        
+        .app-virtual-page { position: fixed; inset: 0; z-index: 100; background: #020617; overflow-y: auto; display: none; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body id="game-body-theme" class="text-white max-w-md mx-auto h-screen overflow-hidden flex flex-col justify-between space-y-0.5 bg-slate-950">
+
+    <script>
+        const RealAudioEngine = {
+            ctx: null, bgOsc1: null, bgGain: null, isMuted: false,
+            init() { if (this.ctx) return; try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); this.startCasinoMusic(); } catch(e){} },
+            startCasinoMusic() {
+                if(!this.ctx || this.isMuted) return;
+                try {
+                    let now = this.ctx.currentTime; this.bgGain = this.ctx.createGain(); this.bgGain.gain.setValueAtTime(0.02, now);
+                    this.bgOsc1 = this.ctx.createOscillator(); this.bgOsc1.type = 'triangle'; this.bgOsc1.frequency.setValueAtTime(110, now);
+                    this.bgOsc1.connect(this.bgGain); this.bgGain.connect(this.ctx.destination); this.bgOsc1.start(now);
+                } catch(e){}
+            },
+            toggleMuteState() {
+                this.isMuted = !this.isMuted;
+                if(this.bgGain) this.bgGain.gain.setValueAtTime(this.isMuted ? 0 : 0.02, this.ctx.currentTime);
+                return this.isMuted;
+            },
+            playCoinDrop() {
+                if(!this.ctx || this.isMuted) return;
+                try {
+                    let now = this.ctx.currentTime, o1 = this.ctx.createOscillator(), g = this.ctx.createGain();
+                    o1.type = 'sine'; o1.frequency.setValueAtTime(3500, now); g.gain.setValueAtTime(0.1, now);
+                    g.gain.exponentialRampToValueAtTime(0.001, now + 0.05); o1.connect(g); g.connect(this.ctx.destination);
+                    o1.start(now); o1.stop(now + 0.05);
+                } catch(e){}
+            }
+        };
+    </script>
+
+    <div id="auth-screen" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-3">
+        <div class="glass-box p-5 rounded-3xl w-full max-w-xs space-y-4 text-center">
+            <h2 class="text-xl font-black casino-font text-yellow-400 tracking-wider">VEGAS LIVE ARENA</h2>
+            <button onclick="RealAudioEngine.init(); this.remove();" class="w-full py-2 bg-blue-600 text-white rounded-xl font-bold text-xs">🔊 TAP TO START SOUND</button>
+            <div class="grid grid-cols-2 gap-2 bg-black/40 p-0.5 rounded-lg">
+                <button onclick="switchAuthTab('login')" class="py-1 text-xs font-bold rounded bg-blue-600 text-white">Login</button>
+                <button onclick="switchAuthTab('reg')" class="py-1 text-xs font-bold rounded text-slate-400">Register</button>
+            </div>
+            <input type="tel" id="auth-mobile" placeholder="Mobile Number" class="w-full bg-black text-white p-2 rounded-lg text-xs outline-none text-center font-bold">
+            <input type="password" id="auth-password" placeholder="Password" class="w-full bg-black text-white p-2 rounded-lg text-xs outline-none text-center">
+            <button onclick="handleAuthSubmission()" class="w-full py-2 bg-yellow-500 rounded-xl font-black text-xs text-black">ENTER TABLE</button>
+        </div>
+    </div>
+
+    <div class="w-full bg-gradient-to-r from-blue-950 via-purple-950 to-orange-950 p-1 flex justify-between items-center px-3 border-b border-white/5">
+        <span class="text-[9px] font-black tracking-widest text-yellow-400">✨ LIVE POOL</span>
+        <span class="text-xs font-mono font-black text-emerald-400 bg-black/50 px-2 py-0.5 rounded">₹<span id="lbl-total-global-bet">0</span></span>
+    </div>
+
+    <section class="glass-box p-1 grid grid-cols-5 gap-1 text-center items-center">
+        <div id="p-node-bot0" class="p-0.5 rounded bg-slate-900/60 text-[8px]">
+            <div class="truncate text-slate-400">VIP_Rahul</div><div class="text-yellow-400 font-bold">₹<span id="lbl-bot0-bal">100000</span></div>
+        </div>
+        <div id="p-node-bot1" class="p-0.5 rounded bg-slate-900/60 text-[8px]">
+            <div class="truncate text-slate-400">VIP_Amit</div><div class="text-yellow-400 font-bold">₹<span id="lbl-bot1-bal">120000</span></div>
+        </div>
+        <div id="p-node-main" onclick="launchAppPage('profile-page')" class="p-0.5 rounded bg-slate-950 text-[9px] border border-yellow-500/40 relative z-20 cursor-pointer hover:bg-slate-900">
+            <div id="lbl-user-id" class="truncate font-black text-yellow-400">👤 PROFILE</div><div class="font-extrabold text-emerald-400">₹<span id="lbl-wallet">0.00</span></div>
+        </div>
+        <div id="p-node-bot2" class="p-0.5 rounded bg-slate-900/60 text-[8px]">
+            <div class="truncate text-slate-400">VIP_Neha</div><div class="text-yellow-400 font-bold">₹<span id="lbl-bot2-bal">150000</span></div>
+        </div>
+        <div id="p-node-bot3" class="p-0.5 rounded bg-slate-900/60 text-[8px]">
+            <div class="truncate text-slate-400">VIP_Arjun</div><div class="text-yellow-400 font-bold">₹<span id="lbl-bot3-bal">180000</span></div>
+        </div>
+    </section>
+
+    <div class="grid grid-cols-3 items-center glass-box p-1 bg-black/30 relative">
+        <button onclick="toggleAudioVolumeBtn(this)" class="absolute top-1 left-1 w-5 h-5 rounded-full bg-slate-800 text-[9px] flex items-center justify-center z-30">🔊</button>
+        
+        <div class="flex flex-col items-center">
+            <span class="text-[8px] font-black text-blue-400">DRAGON</span>
+            <div id="wrapper-card-dragon" class="card-wrapper w-14 h-20">
+                <div id="inner-card-dragon" class="card-inner">
+                    <div class="card-side card-back-dragon">🐉</div>
+                    <div class="card-side card-front">
+                        <div class="flex justify-between w-full text-xs font-bold leading-none"><span id="d-card-num" class="text-blue-600">A</span><span id="d-card-suit" class="text-blue-600">♠</span></div>
+                        <div class="text-center text-2xl font-black text-blue-600 leading-none my-auto" id="d-card-center">♠</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="text-center flex flex-col items-center justify-center">
+            <span id="txt-game-status" class="text-[8px] uppercase font-black text-yellow-400 tracking-wider">Place Bets</span>
+            <div class="w-8 h-8 rounded-full border border-red-500 bg-black flex items-center justify-center mt-0.5"><span id="txt-timer" class="text-sm font-black text-red-500 casino-font">15</span></div>
+        </div>
+
+        <div class="flex flex-col items-center">
+            <span class="text-[8px] font-black text-orange-400">TIGER</span>
+            <div id="wrapper-card-tiger" class="card-wrapper w-14 h-20">
+                <div id="inner-card-tiger" class="card-inner">
+                    <div class="card-side card-back-tiger">🐅</div>
+                    <div class="card-side card-front">
+                        <div class="flex justify-between w-full text-xs font-bold leading-none"><span id="t-card-num" class="text-red-600">K</span><span id="t-card-suit" class="text-red-600">♥️</span></div>
+                        <div class="text-center text-2xl font-black text-red-600 leading-none my-auto" id="t-card-center">♥️</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="glass-box p-0.5 flex items-center gap-0.5 overflow-x-auto no-scrollbar" id="bead-roadmap"></div>
+
+    <div class="bet-container-grid">
+        <div id="zone-dragon" onclick="executeBetSubmission('dragon')" class="bet-zone-box dragon-card-bg rounded-xl p-2 text-center">
+            <div class="poster-fit dragon-poster"></div>
+            <div class="text-blue-400 font-black text-xs z-20 relative tracking-wider">🐉 DRAGON</div>
+            <div class="text-xl font-black text-white casino-font z-20 relative my-auto drop-shadow" id="pool-txt-dragon">₹0</div>
+            <div class="text-[9px] text-slate-200 z-20 relative bg-black/50 py-0.5 rounded mx-0.5">My: <span id="my-txt-dragon" class="font-bold text-yellow-400">₹0</span></div>
+        </div>
+        <div id="zone-tie" onclick="executeBetSubmission('tie')" class="tie-zone-box tie-card-bg rounded-xl p-1 text-center justify-between">
+            <div class="text-green-400 font-black text-[9px] z-20 relative">🤝 TIE</div>
+            <div class="text-sm font-black text-green-400 casino-font z-20 relative my-auto" id="pool-txt-tie">₹0</div>
+            <div class="text-[7px] text-slate-300 z-20 relative bg-black/60 py-0.5 rounded">My:<span id="my-txt-tie" class="font-bold block text-white">₹0</span></div>
+        </div>
+        <div id="zone-tiger" onclick="executeBetSubmission('tiger')" class="bet-zone-box tiger-card-bg rounded-xl p-2 text-center">
+            <div class="poster-fit tiger-poster"></div>
+            <div class="text-orange-400 font-black text-xs z-20 relative tracking-wider">🐅 TIGER</div>
+            <div class="text-xl font-black text-white casino-font z-20 relative my-auto drop-shadow" id="pool-txt-tiger">₹0</div>
+            <div class="text-[9px] text-slate-200 z-20 relative bg-black/50 py-0.5 rounded mx-0.5">My: <span id="my-txt-tiger" class="font-bold text-yellow-400">₹0</span></div>
+        </div>
+    </div>
+
+    <div class="glass-box p-1 space-y-1 bg-slate-950">
+        <div id="live-chips-container" class="flex items-center gap-2 overflow-x-auto py-1 px-1 no-scrollbar justify-between"></div>
+        <div class="grid grid-cols-2 gap-1">
+            <button onclick="launchAppPage('deposit-page')" class="bg-amber-500 text-black py-1 rounded-lg text-xs font-black tracking-widest">DEPOSIT</button>
+            <button onclick="launchAppPage('withdraw-page')" class="bg-slate-800 text-white py-1 rounded-lg text-xs font-black border border-slate-700 tracking-widest">WITHDRAW</button>
+        </div>
+    </div>
+
+    <div class="glass-box p-1">
+        <div class="max-h-12 overflow-y-auto no-scrollbar">
+            <table class="w-full text-left text-[8px] font-mono">
+                <tbody id="history-table-body" class="divide-y divide-slate-900"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="profile-page" class="app-virtual-page p-4 space-y-4">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-2">
+            <h2 class="text-sm font-black text-yellow-400 uppercase tracking-widest">👤 My Account Details</h2>
+            <button onclick="exitAppPage('profile-page')" class="text-[10px] bg-red-600 px-2 py-0.5 rounded font-bold">Exit</button>
+        </div>
+        <div class="glass-box p-4 rounded-xl space-y-3 font-mono text-xs">
+            <div class="flex justify-between border-b border-slate-800/60 pb-1">
+                <span class="text-slate-400">Registered Mobile:</span>
+                <span id="prof-lbl-phone" class="font-bold text-white">-</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-800/60 pb-1">
+                <span class="text-slate-400">Main Wallet:</span>
+                <span id="prof-lbl-wallet" class="font-bold text-emerald-400">₹0.00</span>
+            </div>
+            <div class="flex justify-between border-b border-slate-800/60 pb-1">
+                <span class="text-slate-400">Winning Wallet:</span>
+                <span id="prof-lbl-win" class="font-bold text-yellow-400">₹0.00</span>
+            </div>
+        </div>
+        <button onclick="window.location.reload();" class="w-full py-2 bg-red-600 text-xs font-bold rounded-xl text-center">LOGOUT SESSION</button>
+    </div>
+
+    <div id="deposit-page" class="app-virtual-page p-4 space-y-4">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-2"><h2 class="text-sm font-black text-amber-400">💰 Instant Recharge</h2><button onclick="exitAppPage('deposit-page')" class="text-[10px] bg-red-600 px-2 py-0.5 rounded font-bold">Exit</button></div>
+        
+        <div class="glass-box p-3 rounded-xl text-center space-y-2">
+            <p class="text-xs text-yellow-400">Scan QR Code or copy UPI to Pay</p>
+            <img id="user-display-qr" src="" class="w-36 h-36 mx-auto bg-white p-1 rounded-lg">
+            <p id="user-display-upi" class="text-xs font-mono font-bold bg-black/40 py-1 rounded">UPI: demo@upi</p>
+        </div>
+        <div id="live-plans-container" class="grid grid-cols-3 gap-2"></div>
+        <div class="glass-box p-3 rounded-xl space-y-2">
+            <input type="number" id="deposit-input-amt" placeholder="Enter Deposit Amount" class="w-full bg-black text-xs p-2.5 rounded-lg outline-none">
+            <input type="text" id="deposit-input-utr" placeholder="Enter 12 Digit Transaction ID / UTR" class="w-full bg-black text-xs p-2.5 rounded-lg outline-none">
+            <button onclick="submitDepositRequest()" class="w-full py-2 bg-emerald-600 rounded-lg text-xs font-black">SUBMIT PAYMENT SLIP</button>
+        </div>
+    </div>
+
+    <div id="withdraw-page" class="app-virtual-page p-4 space-y-4">
+        <div class="flex justify-between items-center border-b border-slate-800 pb-2"><h2 class="text-sm font-black text-red-400">🏛️ Payout Center</h2><button onclick="exitAppPage('withdraw-page')" class="text-[10px] bg-red-600 px-2 py-0.5 rounded font-bold">Exit</button></div>
+        <div class="bg-slate-900/50 p-2 rounded-lg text-center border border-white/5">
+            <span class="text-[10px] text-slate-400 block">Your Winning Balance (Withdrawable)</span>
+            <span class="text-lg font-mono font-black text-yellow-400">₹<span id="lbl-win-balance">0.00</span></span>
+        </div>
+        <div class="bg-slate-900 p-4 rounded-xl space-y-3">
+            <input type="number" id="wd-amount" placeholder="Min ₹200 or above" class="w-full bg-black text-xs p-2.5 rounded-lg border border-slate-800 outline-none">
+            <input type="text" id="wd-upi" placeholder="Enter UPI ID" class="w-full bg-black text-xs p-2.5 rounded-lg border border-slate-800 outline-none">
+            <button onclick="submitWithdrawRequest()" class="w-full py-2 bg-red-600 rounded-xl text-xs font-black">REQUEST PAYOUT</button>
+        </div>
+    </div>
+
+    <script>
+        let modelState = {
+            activeUser: null, authTab: 'login', wallet: 0, winWallet: 0, activeChip: 10, activeChipColor: 'bg-slate-700',
+            myBets: { dragon: 0, tie: 0, tiger: 0 }, dummyPools: { dragon: 0, tie: 0, tiger: 0 },
+            historyLogs: [], timer: 15, phase: 'betting'
+        };
+
+        const CHIP_COLORS_PALETTE = ['bg-slate-700', 'bg-blue-600', 'bg-purple-600', 'bg-red-600', 'bg-emerald-600', 'bg-amber-600', 'bg-cyan-600', 'bg-pink-600'];
+        let domNodes = {};
+
+        function cacheDomReferences() {
+            const keys = ['lbl-wallet', 'pool-txt-dragon', 'pool-txt-tie', 'pool-txt-tiger', 'lbl-total-global-bet', 'my-txt-dragon', 'my-txt-tie', 'my-txt-tiger', 'txt-timer', 'txt-game-status', 'inner-card-dragon', 'inner-card-tiger', 'd-card-num', 'd-card-suit', 'd-card-center', 't-card-num', 't-card-suit', 't-card-center', 'bead-roadmap', 'zone-dragon', 'zone-tiger', 'zone-tie', 'lbl-win-balance'];
+            keys.forEach(k => domNodes[k] = document.getElementById(k));
+        }
+
+        window.onload = () => { 
+            cacheDomReferences();
+            try { modelState.historyLogs = JSON.parse(localStorage.getItem('game_serial_logs_db')) || [{ id: 101, winner: 'dragon', time: '20:14' }]; } catch(e){}
+            renderLiveSyncedChips(); renderSerialTableLogs(); syncGatewayDetails(); renderDepositPlans();
+        }
+
+        function toggleAudioVolumeBtn(btn) { btn.innerText = RealAudioEngine.toggleMuteState() ? "🔇" : "🔊"; }
+
+        function handleAuthSubmission() {
+            RealAudioEngine.init();
+            const mob = document.getElementById('auth-mobile').value.trim();
+            const pass = document.getElementById('auth-password').value.trim();
+            if(!mob || !pass) return;
+            
+            let userDb = JSON.parse(localStorage.getItem('game_users_database')) || {};
+            if(modelState.authTab === 'reg') {
+                userDb[mob] = { password: pass, wallet: 0, winWallet: 0 };
+                localStorage.setItem('game_users_database', JSON.stringify(userDb)); switchAuthTab('login'); alert("Registered successfully!"); return;
+            }
+            if(!userDb[mob] || userDb[mob].password !== pass) return alert("Failed Credentials.");
+            modelState.activeUser = mob; 
+            modelState.wallet = userDb[mob].wallet || 0;
+            modelState.winWallet = userDb[mob].winWallet || 0;
+            
+            document.getElementById('lbl-user-id').innerText = "ID: " + mob.slice(-4);
+            document.getElementById('auth-screen').remove();
+            startGameEngine();
+        }
+
+        function syncGatewayDetails() {
+            let upi = localStorage.getItem('cfg_gateway_upi') || 'demo@upi';
+            let qr = localStorage.getItem('cfg_gateway_qr') || 'https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=upi://pay?pa=demo@upi';
+            if(document.getElementById('user-display-upi')) document.getElementById('user-display-upi').innerText = "UPI: " + upi;
+            if(document.getElementById('user-display-qr')) document.getElementById('user-display-qr').src = qr;
+        }
+
+        function renderDepositPlans() {
+            let plans = JSON.parse(localStorage.getItem('cfg_deposit_plans')) || [200, 500, 1000, 2000, 5000];
+            let box = document.getElementById('live-plans-container'); if(!box) return; box.innerHTML = '';
+            plans.forEach(p => { box.innerHTML += `<button onclick="document.getElementById('deposit-input-amt').value=${p}" class="bg-slate-900 border border-white/5 py-2 rounded-xl text-xs font-mono font-bold text-amber-400">₹${p}</button>`; });
+        }
+
+        function renderLiveSyncedChips() {
+            let liveChips = JSON.parse(localStorage.getItem('cfg_game_chips')) || [10, 50, 100, 500, 1000, 5000];
+            const chipContainer = document.getElementById('live-chips-container'); if(!chipContainer) return; chipContainer.innerHTML = "";
+            
+            modelState.activeChip = liveChips[0];
+            liveChips.forEach((cv, idx) => {
+                let clr = CHIP_COLORS_PALETTE[idx % CHIP_COLORS_PALETTE.length];
+                let isSelected = modelState.activeChip === cv ? 'chip-active-neon-light' : '';
+                chipContainer.innerHTML += `<button onclick="pickColorChip(this, ${cv}, '${clr}')" class="w-10 h-10 rounded-full giant-chip ${clr} text-white text-[11px] shrink-0 ${isSelected}">${cv >= 1000 ? (cv/1000)+'K' : cv}</button>`;
+            });
+        }
+
+        function pickColorChip(btn, val, colorClass) { 
+            modelState.activeChip = parseInt(val); modelState.activeChipColor = colorClass; RealAudioEngine.playCoinDrop(); 
+            document.querySelectorAll('.giant-chip').forEach(b => b.classList.remove('chip-active-neon-light')); btn.classList.add('chip-active-neon-light');
+        }
+
+        function executeBetSubmission(zone) {
+            if (modelState.phase !== 'betting' || !modelState.activeUser) return;
+            if (modelState.wallet >= modelState.activeChip) { modelState.wallet -= modelState.activeChip; } 
+            else if (modelState.winWallet >= modelState.activeChip) { modelState.winWallet -= modelState.activeChip; } 
+            else { return alert('Low Balance!'); }
+            
+            modelState.myBets[zone] += modelState.activeChip; RealAudioEngine.playCoinDrop();
+            animateFlyingChip('p-node-main', zone, modelState.activeChip, modelState.activeChipColor); syncDomPools();
+
+            let globalLive = JSON.parse(localStorage.getItem('sys_live_bets')) || {};
+            globalLive[modelState.activeUser] = modelState.myBets; localStorage.setItem('sys_live_bets', JSON.stringify(globalLive));
+        }
+
+        function animateFlyingChip(sourceNodeId, targetZoneId, label, colorClass) {
+            const startEl = document.getElementById(sourceNodeId); const targetEl = document.getElementById('zone-' + targetZoneId);
+            if(!startEl || !targetEl) return;
+            const startBounds = startEl.getBoundingClientRect(); const targetBounds = targetEl.getBoundingClientRect();
+
+            const chip = document.createElement('div'); chip.className = `visual-dropped-chip ${colorClass}`;
+            chip.innerText = label >= 1000 ? (label/1000)+'K' : label;
+            chip.style.left = (startBounds.left + startBounds.width / 2 - 12) + 'px'; chip.style.top = (startBounds.top + startBounds.height / 2 - 12) + 'px';
+            document.body.appendChild(chip);
+
+            const randomInsideX = targetBounds.left + Math.floor(Math.random() * (targetBounds.width - 28)) + 3;
+            const randomInsideY = targetBounds.top + Math.floor(Math.random() * (targetBounds.height - 70)) + 45;
+
+            requestAnimationFrame(() => { chip.style.left = randomInsideX + 'px'; chip.style.top = randomInsideY + 'px'; chip.style.transform = "scale(0.9) rotate(180deg)"; });
+            setTimeout(() => chip.remove(), 400);
+        }
+
+        // 🎰 DRAGON VS TIGER CASINO RULES CALCULATOR
+        function evaluateArenaRound() {
+            modelState.phase = 'drawing'; domNodes['txt-game-status'].innerText = "Revealing";
+            localStorage.setItem('admin_current_phase', 'drawing');
+            
+            let forcedOutcome = localStorage.getItem('admin_forced_controller_outcome');
+            let profitMode = localStorage.getItem('cfg_profit_mode') === 'true';
+
+            let dVal = 1, tVal = 1; // 1=Ace, 11=J, 12=Q, 13=K
+
+            // 1. अगर एडमिन ने जबरदस्ती रिजल्ट सेट किया है
+            if (forcedOutcome) {
+                if (forcedOutcome === 'dragon') {
+                    tVal = Math.floor(Math.random() * 12) + 1; // 1 to 12
+                    dVal = tVal + Math.floor(Math.random() * (14 - tVal - 1)) + 1; // Always greater
+                } else if (forcedOutcome === 'tiger') {
+                    dVal = Math.floor(Math.random() * 12) + 1;
+                    tVal = dVal + Math.floor(Math.random() * (14 - dVal - 1)) + 1; // Always greater
+                } else if (forcedOutcome === 'tie') {
+                    dVal = Math.floor(Math.random() * 13) + 1;
+                    tVal = dVal; // Equal rank
+                }
+                localStorage.removeItem('admin_forced_controller_outcome');
+            } 
+            // 2. ऑटोमैटिक लो-इन्वेस्टमेंट प्रोग्रेसिव मोड (कम्प्यूटेड ऑटो-कट)
+            else if (profitMode) {
+                let dPool = modelState.myBets.dragon + modelState.dummyPools.dragon;
+                let tPool = modelState.myBets.tiger + modelState.dummyPools.tiger;
+                
+                if (dPool < tPool) { // Dragon जिताना सस्ता है
+                    tVal = Math.floor(Math.random() * 12) + 1;
+                    dVal = tVal + Math.floor(Math.random() * (14 - tVal - 1)) + 1;
+                } else if (tPool < dPool) { // Tiger जिताना सस्ता है
+                    dVal = Math.floor(Math.random() * 12) + 1;
+                    tVal = dVal + Math.floor(Math.random() * (14 - dVal - 1)) + 1;
+                } else { // इक्वल है तो रैंडम कार्ड्स
+                    dVal = Math.floor(Math.random() * 13) + 1;
+                    tVal = Math.floor(Math.random() * 13) + 1;
+                }
+            } 
+            // 3. नेचुरल फेयर गेमप्ले मोड 
+            else {
+                dVal = Math.floor(Math.random() * 13) + 1;
+                tVal = Math.floor(Math.random() * 13) + 1;
+            }
+
+            // असली विनर जोन का निर्धारण (CARD RANKS BASED RULES EVALUATION)
+            let winZone = "tie";
+            if (dVal > tVal) winZone = "dragon";
+            else if (tVal > dVal) winZone = "tiger";
+
+            // कार्ड मैपिंग स्ट्रिंग्स
+            const cardMap = ['','A','2','3','4','5','6','7','8','9','10','J','Q','K'];
+            const suits = ['♠', '♥️', '♦️', '♣️'];
+            let dSuit = suits[Math.floor(Math.random() * 4)], tSuit = suits[Math.floor(Math.random() * 4)];
+
+            // डॉम में कार्ड रेंडर करें
+            domNodes['d-card-num'].innerText = cardMap[dVal]; domNodes['d-card-suit'].innerText = dSuit; domNodes['d-card-center'].innerText = dSuit;
+            domNodes['t-card-num'].innerText = cardMap[tVal]; domNodes['t-card-suit'].innerText = tSuit; domNodes['t-card-center'].innerText = tSuit;
+            
+            // एनीमेशन फ्लिप
+            domNodes['inner-card-dragon'].classList.add('card-flipped'); domNodes['inner-card-tiger'].classList.add('card-flipped');
+
+            setTimeout(() => {
+                domNodes['zone-' + winZone].classList.add('card-winner-glow');
+                
+                // 5 सेकंड का रिजल्ट होल्ड टाइमर 
+                setTimeout(() => {
+                    let d = new Date(); let stamp = String(d.getHours()).padStart(2,'0')+":"+String(d.getMinutes()).padStart(2,'0');
+                    modelState.historyLogs.push({ id: Date.now() % 1000, winner: winZone, time: stamp });
+                    localStorage.setItem('game_serial_logs_db', JSON.stringify(modelState.historyLogs)); renderSerialTableLogs();
+
+                    // वास्तविक पेआउट रूल्स कैलकुलेशन सिस्टम
+                    if(winZone === 'dragon') {
+                        if(modelState.myBets.dragon > 0) modelState.winWallet += modelState.myBets.dragon * 2;
+                    } else if(winZone === 'tiger') {
+                        if(modelState.myBets.tiger > 0) modelState.winWallet += modelState.myBets.tiger * 2;
+                    } else if(winZone === 'tie') {
+                        // टाई का नियम: टाई पर लगाने वाले को 9 गुना पेआउट मिलता है
+                        if(modelState.myBets.tie > 0) modelState.winWallet += modelState.myBets.tie * 9;
+                        // कसीनो का नियम: टाई होने पर Dragon/Tiger की आधी बेट वापस (रिफंड) मिल जाती है
+                        if(modelState.myBets.dragon > 0) modelState.winWallet += modelState.myBets.dragon * 0.5;
+                        if(modelState.myBets.tiger > 0) modelState.winWallet += modelState.myBets.tiger * 0.5;
+                    }
+
+                    let userDb = JSON.parse(localStorage.getItem('game_users_database')) || {};
+                    if(userDb[modelState.activeUser]) { 
+                        userDb[modelState.activeUser].wallet = modelState.wallet; userDb[modelState.activeUser].winWallet = modelState.winWallet; 
+                        localStorage.setItem('game_users_database', JSON.stringify(userDb)); 
+                    }
+
+                    // विजुअल रीसेट
+                    domNodes['zone-dragon'].classList.remove('card-winner-glow'); domNodes['zone-tiger'].classList.remove('card-winner-glow'); domNodes['zone-tie'].classList.remove('card-winner-glow');
+                    domNodes['inner-card-dragon'].classList.remove('card-flipped'); domNodes['inner-card-tiger'].classList.remove('card-flipped');
+
+                    modelState.myBets = { dragon: 0, tie: 0, tiger: 0 }; modelState.dummyPools = { dragon: 0, tie: 0, tiger: 0 };
+                    localStorage.removeItem('sys_live_bets');
+
+                    // लूप कंटिन्यू करें
+                    modelState.timer = 15; modelState.phase = 'betting'; 
+                    localStorage.setItem('admin_current_phase', 'betting');
+                    domNodes['txt-game-status'].innerText = "Place Bets"; 
+                    syncDomPools();
+                }, 5000); // 👈 5 सेकंड तक रिजल्ट स्क्रीन पर रुका रहेगा
+            }, 500);
+        }
+
+        function submitDepositRequest() {
+            let amt = parseFloat(document.getElementById('deposit-input-amt').value); let utr = document.getElementById('deposit-input-utr').value.trim();
+            if(!amt || !utr) return alert("Fill Details!");
+            let reqs = JSON.parse(localStorage.getItem('sys_requests_db')) || [];
+            reqs.push({ id: Date.now(), type: 'deposit', user: modelState.activeUser, amount: amt, info: utr, status: 'pending' });
+            localStorage.setItem('sys_requests_db', JSON.stringify(reqs)); alert("Deposit Request Submitted!"); exitAppPage('deposit-page');
+        }
+
+        function submitWithdrawRequest() {
+            let amt = parseFloat(document.getElementById('wd-amount').value); let upi = document.getElementById('wd-upi').value.trim();
+            if(isNaN(amt) || amt < 200) return alert("Minimum withdrawal is ₹200!");
+            if(amt > modelState.winWallet) return alert("Insufficient Winning Amount!");
+            if(!upi) return alert("Enter UPI ID!");
+
+            modelState.winWallet -= amt;
+            let userDb = JSON.parse(localStorage.getItem('game_users_database')) || {}; userDb[modelState.activeUser].winWallet = modelState.winWallet;
+            localStorage.setItem('game_users_database', JSON.stringify(userDb));
+
+            let reqs = JSON.parse(localStorage.getItem('sys_requests_db')) || [];
+            reqs.push({ id: Date.now(), type: 'withdraw', user: modelState.activeUser, amount: amt, info: upi, status: 'pending' });
+            localStorage.setItem('sys_requests_db', JSON.stringify(reqs));
+            alert("Withdraw Request Placed!"); syncDomPools(); exitAppPage('withdraw-page');
+        }
+
+        function syncDomPools() {
+            let totalMain = modelState.wallet + modelState.winWallet; domNodes['lbl-wallet'].innerText = totalMain.toFixed(2);
+            if(domNodes['lbl-win-balance']) domNodes['lbl-win-balance'].innerText = modelState.winWallet.toFixed(2);
+            
+            if(modelState.activeUser) {
+                document.getElementById('prof-lbl-phone').innerText = modelState.activeUser;
+                document.getElementById('prof-lbl-wallet').innerText = "₹" + modelState.wallet.toFixed(2);
+                document.getElementById('prof-lbl-win').innerText = "₹" + modelState.winWallet.toFixed(2);
+            }
+
+            let d = modelState.myBets.dragon + modelState.dummyPools.dragon;
+            let t = modelState.myBets.tiger + modelState.dummyPools.tiger;
+            let tie = modelState.myBets.tie + modelState.dummyPools.tie;
+            domNodes['pool-txt-dragon'].innerText = '₹' + d; domNodes['pool-txt-tie'].innerText = '₹' + tie; domNodes['pool-txt-tiger'].innerText = '₹' + t;
+            domNodes['lbl-total-global-bet'].innerText = (d + t + tie);
+            domNodes['my-txt-dragon'].innerText = '₹' + modelState.myBets.dragon; domNodes['my-txt-tie'].innerText = '₹' + modelState.myBets.tie; domNodes['my-txt-tiger'].innerText = '₹' + modelState.myBets.tiger;
+        }
+
+        function renderSerialTableLogs() {
+            if(!domNodes['bead-roadmap']) return;
+            let currentLogs = JSON.parse(localStorage.getItem('game_serial_logs_db')) || []; let htmlStr = "";
+            currentLogs.slice(-16).forEach(l => {
+                let char = l.winner[0].toUpperCase();
+                let bg = char==='D'?'bg-blue-600':(char==='T'&&l.winner==='tiger'?'bg-orange-600':'bg-emerald-600');
+                htmlStr += `<span class="w-4 h-4 rounded-full text-[8px] font-black ${bg} flex items-center justify-center shrink-0 shadow">${char}</span>`;
+            });
+            domNodes['bead-roadmap'].innerHTML = htmlStr;
+        }
+
+        function startGameEngine() {
+            setInterval(() => {
+                if (modelState.phase === 'betting' && modelState.timer > 1) {
+                    if(Math.random() > 0.3) { 
+                        let botIdx = Math.floor(Math.random() * 4);
+                        let zones = ['dragon', 'tiger', 'tie']; let targetZone = zones[Math.floor(Math.random() * zones.length)];
+                        let liveChips = JSON.parse(localStorage.getItem('cfg_game_chips')) || [10, 50, 100, 500, 1000, 5000];
+                        let rIdx = Math.floor(Math.random() * liveChips.length); let val = liveChips[rIdx];
+
+                        modelState.dummyPools[targetZone] += val; RealAudioEngine.playCoinDrop();
+                        animateFlyingChip(`p-node-bot${botIdx}`, targetZone, val, CHIP_COLORS_PALETTE[rIdx % CHIP_COLORS_PALETTE.length]);
+                        syncDomPools();
+                    }
+                }
+            }, 280);
+
+            setInterval(() => { if (modelState.phase === 'betting') { modelState.timer--; domNodes['txt-timer'].innerText = modelState.timer; if (modelState.timer <= 0) evaluateArenaRound(); } }, 1000);
+        }
+        function switchAuthTab(t){ modelState.authTab=t; }
+        function launchAppPage(id){ document.getElementById(id).style.display='block'; syncDomPools(); }
+        function exitAppPage(id){ document.getElementById(id).style.display='none'; }
+    </script>
+</body>
+</html>
